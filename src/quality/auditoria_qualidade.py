@@ -7,15 +7,18 @@ e a base integrada final por veículo.
 """
 
 import os
+from pathlib import Path
 import pandas as pd
 import numpy as np
+
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 def executar_auditoria_qualidade():
     print("Iniciando auditoria de qualidade de dados da frota...")
     
-    caminho_base = "data/processed/base_custos_normalizada.csv"
-    caminho_frota = "data/raw/cadastro_frota.csv"
-    caminho_telemetria = "data/telemetria/telemetria_esp32_amostra.csv"
+    caminho_base = BASE_DIR / "data" / "processed" / "base_custos_normalizada.csv"
+    caminho_frota = BASE_DIR / "data" / "raw" / "cadastro_frota.csv"
+    caminho_telemetria = BASE_DIR / "data" / "telemetria" / "telemetria_esp32_amostra.csv"
 
     df_trans = pd.read_csv(caminho_base)
     df_frota = pd.read_csv(caminho_frota)
@@ -114,7 +117,7 @@ def executar_auditoria_qualidade():
         df_limpo.loc[idx, "quantidade"] = litros_corrigidos
         df_limpo.loc[idx, "valor_reais"] = round(litros_corrigidos * preco_unit, 2)
 
-    caminho_base_limpa = "data/processed/base_custos_auditada.csv"
+    caminho_base_limpa = BASE_DIR / "data" / "processed" / "base_custos_auditada.csv"
     df_limpo.to_csv(caminho_base_limpa, index=False)
     print(f"Base transacional auditada: {len(df_limpo)} de {total_inicial} transacoes mantidas ({len(inconsistencias)} inconsistencias tratadas).")
 
@@ -125,8 +128,14 @@ def executar_auditoria_qualidade():
         if col not in custos_cat.columns:
             custos_cat[col] = 0.0
 
-    # Quilometragem e Litros de combustível
-    df_comb = df_limpo[df_limpo["categoria_custo"] == "COMBUSTIVEL"]
+    # Quilometragem e Litros de combustível (considera apenas abastecimentos com odometro/km valido)
+    df_comb = df_limpo[
+        (df_limpo["categoria_custo"] == "COMBUSTIVEL")
+        & df_limpo["km_percorrido"].notna()
+        & (df_limpo["km_percorrido"] > 0)
+        & df_limpo["quantidade"].notna()
+        & (df_limpo["quantidade"] > 0)
+    ]
     operacao_veic = df_comb.groupby("veiculo_id").agg({
         "km_percorrido": "sum",
         "quantidade": "sum"
@@ -157,13 +166,13 @@ def executar_auditoria_qualidade():
     df_integrado["pct_multas_impostos"] = round((df_integrado["MULTAS_IMPOSTOS"] / df_integrado["custo_total"]) * 100, 1)
     df_integrado["anomalias_por_1000km"] = round((df_integrado["total_anomalias_telemetria"] / df_integrado["km_total_rodado"]) * 1000, 2)
 
-    caminho_consolidado = "data/processed/frota_consolidada_mes.csv"
+    caminho_consolidado = BASE_DIR / "data" / "processed" / "frota_consolidada_mes.csv"
     df_integrado.to_csv(caminho_consolidado, index=False)
     print(f"Base consolidada da frota salva: 25 veiculos integrados em {caminho_consolidado}")
 
     # Geração do Relatório de Auditoria de Qualidade em Markdown
     df_inconsistencias = pd.DataFrame(inconsistencias)
-    caminho_relatorio = "docs/relatorio_qualidade_dados.md"
+    caminho_relatorio = BASE_DIR / "docs" / "relatorio_qualidade_dados.md"
     
     conteudo_md = [
         "# Relatório de Auditoria e Verificações de Qualidade de Dados",

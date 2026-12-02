@@ -7,9 +7,11 @@ interativamente para inspecionar veículos, benchmarks, anomalias e diagnóstico
 
 import os
 import sys
+from pathlib import Path
 
+BASE_DIR = Path(__file__).resolve().parents[1]
 # Garante inclusão da raiz do projeto no PYTHONPATH
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, str(BASE_DIR))
 
 import argparse
 import pandas as pd
@@ -48,16 +50,18 @@ def executar_pipeline_completo():
     print("PIPELINE EXECUTADO COM SUCESSO! RESUMO DOS INDICADORES CONSOLIDADOS:")
     print("=" * 90)
     
-    df_final = pd.read_csv("data/processed/frota_com_benchmark_e_ml.csv")
+    df_final = pd.read_csv(BASE_DIR / "data" / "processed" / "frota_com_benchmark_e_ml.csv")
     cols_view = ["veiculo_id", "modelo", "perfil_operacao", "custo_por_km", "benchmark_custo_km",
-                 "gap_percentual_custo_km", "diagnostico_regras", "diagnostico_ml"]
+                 "gap_percentual_custo_km", "principal_categoria_desvio", "diagnostico_regras", "diagnostico_ml"]
     print(df_final[cols_view].to_string(index=False))
     
-    print("\nDistribuição dos Diagnósticos nos 25 Veículos da Frota:")
+    print("\nDistribuição dos Diagnósticos por Regras nos 25 Veículos:")
     print(df_final["diagnostico_regras"].value_counts().to_string())
+    print("\nDistribuição dos Diagnósticos ML (Out-of-Fold por Veículo):")
+    print(df_final["diagnostico_ml"].value_counts().to_string())
 
 def inspecionar_veiculo_interativo():
-    df = pd.read_csv("data/processed/frota_com_benchmark_e_ml.csv")
+    df = pd.read_csv(BASE_DIR / "data" / "processed" / "frota_com_benchmark_e_ml.csv")
     print("\nVeiculos disponiveis: " + ", ".join(df["veiculo_id"].tolist()))
     vid = input("Digite o ID do veiculo para inspecionar (ex: SP-V03): ").strip().upper()
     
@@ -81,10 +85,11 @@ def inspecionar_veiculo_interativo():
     print(f"  - Multas e Impostos:       R$ {row['MULTAS_IMPOSTOS']:,.2f} ({row['pct_multas_impostos']:.1f}%)")
     print(f"Custo Real por KM:           R$ {row['custo_por_km']:.3f} / km")
     print(f"Benchmark do Grupo:          R$ {row['benchmark_custo_km']:.3f} / km")
-    print(f"Gap de Eficiencia:           {'+' if row['gap_percentual_custo_km'] > 0 else ''}{row['gap_percentual_custo_km']:.1f}%")
+    print(f"Gap de Eficiencia:           {'+' if row['gap_percentual_custo_km'] > 0 else ''}{row['gap_percentual_custo_km']:.1f}% (Excesso: R$ {row['excesso_total_reais']:,.2f})")
+    print(f"Principal Categoria Desvio:  {row['principal_categoria_desvio']}")
     print(f"Anomalias no ESP32:          {row['total_anomalias_telemetria']} alertas ({row['anomalias_por_1000km']:.2f} por 1.000 km)")
     print(f"DIAGNOSTICO POR REGRAS:      {row['diagnostico_regras']}")
-    print(f"DIAGNOSTICO POR ML (IA):     {row['diagnostico_ml']}")
+    print(f"DIAGNOSTICO POR ML (OOF):    {row['diagnostico_ml']}")
     print("-" * 70)
 
 def main():
@@ -111,16 +116,24 @@ def main():
         elif opcao == "2":
             inspecionar_veiculo_interativo()
         elif opcao == "3":
-            if os.path.exists("data/processed/tabela_benchmarks_grupos.csv"):
-                df_b = pd.read_csv("data/processed/tabela_benchmarks_grupos.csv")
-                print("\n" + df_b.to_string(index=False))
+            arq_grupos = BASE_DIR / "data" / "processed" / "tabela_benchmarks_grupos.csv"
+            arq_cats = BASE_DIR / "data" / "processed" / "tabela_benchmarks_categorias.csv"
+            if arq_grupos.exists():
+                df_b = pd.read_csv(arq_grupos)
+                print("\n[BENCHMARK POR GRUPO HOMOGENEO]")
+                print(df_b.to_string(index=False))
+                if arq_cats.exists():
+                    df_c = pd.read_csv(arq_cats)
+                    print("\n[BENCHMARK E EXCESSOS POR CATEGORIA DE CUSTO]")
+                    print(df_c.to_string(index=False))
             else:
                 print("Execute a opcao 1 primeiro para calcular os benchmarks.")
         elif opcao == "4":
-            if os.path.exists("data/processed/frota_com_benchmark_e_ml.csv"):
-                df_f = pd.read_csv("data/processed/frota_com_benchmark_e_ml.csv")
+            arq_frota = BASE_DIR / "data" / "processed" / "frota_com_benchmark_e_ml.csv"
+            if arq_frota.exists():
+                df_f = pd.read_csv(arq_frota)
                 df_r = df_f.sort_values(by="gap_percentual_custo_km", ascending=False)
-                cols = ["veiculo_id", "modelo", "perfil_operacao", "custo_por_km", "benchmark_custo_km", "gap_percentual_custo_km", "diagnostico_regras"]
+                cols = ["veiculo_id", "modelo", "perfil_operacao", "custo_por_km", "benchmark_custo_km", "gap_percentual_custo_km", "principal_categoria_desvio", "diagnostico_regras", "diagnostico_ml"]
                 print("\n" + df_r[cols].to_string(index=False))
             else:
                 print("Execute a opcao 1 primeiro para calcular os gaps.")

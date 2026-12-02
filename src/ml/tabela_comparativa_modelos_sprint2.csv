@@ -1,5 +1,5 @@
-algoritmo,acuracia_teste,acertos,erros,total_teste
-Árvore de Decisão (Introdutório),1.0,60,0,60
-Random Forest,1.0,60,0,60
-Ir Além: Rede Neural Artificial MLP,1.0,60,0,60
-Regressão Logística,0.9667,58,2,60
+algoritmo,paradigma,acuracia_com_leak_80_20,acuracia_cv_veiculo_media,acuracia_cv_veiculo_std,acuracia_oof,f1_ponderado,f1_macro,acertos,erros,total_teste,concordancia_frota_oof
+Ir Além: Rede Neural Artificial MLP,Rede Neural Multi-Layer Perceptron,1.0,0.8567,0.1618,0.8567,0.8346,0.5639,257,43,300,88.0
+Random Forest,Ensemble (Bagging de Árvores),1.0,0.85,0.1155,0.85,0.8288,0.5595,255,45,300,80.0
+Regressão Logística,Linear Probabilístico,0.9667,0.82,0.1428,0.82,0.8039,0.5345,246,54,300,80.0
+Árvore de Decisão (Introdutório),Particionamento Recursivo,1.0,0.65,0.0298,0.65,0.6045,0.3519,195,105,300,64.0

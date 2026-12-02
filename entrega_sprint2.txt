@@ -24,11 +24,11 @@ https://youtu.be/eWbmq8-mzmQ
 
 * Observacao: O video contem a demonstracao completa do fluxo da Sprint 2:
   - Telemetria de borda e deteccao de anomalias no simulador ESP32 (Wokwi);
-  - Ingestao multiformato (CSV, JSON, TXT) e auditoria de qualidade (Cognitive Data Science);
-  - Computacao estatistica de benchmark por grupos homogeneos (Leve, Medio e Pesado);
-  - Mensuracao dos Gaps de Ineficiencia e ranking de desvios por veiculo e categoria;
-  - Modelagem supervisionada de Machine Learning (Arvore de Decisao, Random Forest e Rede Neural MLP);
-  - Confronto analitico entre Regras de Negocio e Inteligencia Artificial;
+  - Ingestao multiformato (CSV, JSON, TXT e comprovantes reais em PDF) e auditoria de qualidade;
+  - Computacao estatistica de benchmark por grupos homogeneos e por categoria de custo;
+  - Mensuracao dos Gaps de Ineficiencia (R$/km, R$ e %) e ranking de desvios por veiculo e categoria;
+  - Modelagem ML sem vazamento separada por veiculo (Arvore de Decisao, Random Forest, Regressao Logistica e MLP);
+  - Analise dos cortes (+5% e +20%), casos concretos de divergencia e comportamento da MLP com poucos dados;
   - Resposta fundamentada com evidencias as duas perguntas centrais do gestor de frota.
 
 ================================================================================
@@ -38,6 +38,6 @@ ARQUIVOS E ESTRUTURA DISPONIVEIS NO REPOSITORIO GITHUB:
 - docs/: Relatorio de auditoria de qualidade, benchmark estatistico e gaps, diagnostico de ML vs Regras, Kanban atualizado e roteiro do video
 - src/: Codigo modular de ingestao, qualidade de dados, calculador de benchmark, pipeline de ML, extrator OCR e aplicacao executavel (app.py)
 - notebooks/: 02_inteligencia_e_diagnostico_frota.ipynb (Notebook interativo completo)
-- assets/diagramas/: 5 paineis graficos de alta resolucao e diagrama arquitetural da solucao
+- assets/diagramas/: 6 paineis graficos de alta resolucao e diagrama arquitetural da solucao
 ================================================================================
 

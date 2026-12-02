@@ -4,8 +4,8 @@ Este documento registra a aplicação das regras de integridade e auditoria sobr
 
 ## 1. Resumo Executivo da Auditoria
 
-- **Total de Transações Ingeridas:** 1669
-- **Transações Válidas Homologadas:** 1661 (99.5%)
+- **Total de Transações Ingeridas:** 1671
+- **Transações Válidas Homologadas:** 1663 (99.5%)
 - **Inconsistências Detectadas:** 9
 - **Transações Descartadas por Inviabilidade:** 8
 - **Transações Corrigidas por Imputação Técnica:** 1

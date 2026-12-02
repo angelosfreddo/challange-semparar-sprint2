@@ -7,10 +7,15 @@ unidades monetárias e taxonomia unificada de despesas de frota.
 
 import os
 import json
+from pathlib import Path
 import pandas as pd
 from datetime import datetime
+from src.ingestion.extrator_faturas import extrair_pasta_comprovantes
 
-def normalizar_combustivel(caminho_csv="data/raw/custos_combustivel.csv"):
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+def normalizar_combustivel(caminho_csv=None):
+    caminho_csv = Path(caminho_csv) if caminho_csv else BASE_DIR / "data" / "raw" / "custos_combustivel.csv"
     df = pd.read_csv(caminho_csv)
     registros = []
     for _, row in df.iterrows():
@@ -30,7 +35,8 @@ def normalizar_combustivel(caminho_csv="data/raw/custos_combustivel.csv"):
         })
     return registros
 
-def normalizar_pedagio(caminho_json="data/raw/custos_pedagio_semparar.json"):
+def normalizar_pedagio(caminho_json=None):
+    caminho_json = Path(caminho_json) if caminho_json else BASE_DIR / "data" / "raw" / "custos_pedagio_semparar.json"
     with open(caminho_json, "r", encoding="utf-8") as f:
         dados = json.load(f)
     registros = []
@@ -53,7 +59,8 @@ def normalizar_pedagio(caminho_json="data/raw/custos_pedagio_semparar.json"):
         })
     return registros
 
-def normalizar_manutencao(caminho_txt="data/raw/custos_manutencao.txt"):
+def normalizar_manutencao(caminho_txt=None):
+    caminho_txt = Path(caminho_txt) if caminho_txt else BASE_DIR / "data" / "raw" / "custos_manutencao.txt"
     registros = []
     with open(caminho_txt, "r", encoding="utf-8") as f:
         for linha in f:
@@ -83,7 +90,8 @@ def normalizar_manutencao(caminho_txt="data/raw/custos_manutencao.txt"):
                 })
     return registros
 
-def normalizar_multas_impostos(caminho_csv="data/raw/custos_multas_impostos.csv"):
+def normalizar_multas_impostos(caminho_csv=None):
+    caminho_csv = Path(caminho_csv) if caminho_csv else BASE_DIR / "data" / "raw" / "custos_multas_impostos.csv"
     df = pd.read_csv(caminho_csv)
     registros = []
     for _, row in df.iterrows():
@@ -103,19 +111,27 @@ def normalizar_multas_impostos(caminho_csv="data/raw/custos_multas_impostos.csv"
         })
     return registros
 
+def normalizar_comprovantes_pdf(pasta=None):
+    pasta_path = Path(pasta) if pasta else BASE_DIR / "data" / "raw" / "comprovantes"
+    return extrair_pasta_comprovantes(pasta_path)
+
 def executar_normalizacao():
-    print("Iniciando ingestao e normalizacao de fontes heterogeneas...")
+    print("Iniciando ingestao e normalizacao de fontes heterogeneas (CSV, JSON, TXT e PDF)...")
     lista_geral = []
     lista_geral.extend(normalizar_combustivel())
     lista_geral.extend(normalizar_pedagio())
     lista_geral.extend(normalizar_manutencao())
     lista_geral.extend(normalizar_multas_impostos())
+    registros_pdf = normalizar_comprovantes_pdf()
+    lista_geral.extend(registros_pdf)
+    print(f"Comprovantes PDF reais integrados: {len(registros_pdf)} transacoes extraidas.")
 
     df_consolidado = pd.DataFrame(lista_geral)
     
-    os.makedirs("data/processed", exist_ok=True)
-    caminho_csv = "data/processed/base_custos_normalizada.csv"
-    caminho_json = "data/processed/base_custos_normalizada.json"
+    pasta_proc = BASE_DIR / "data" / "processed"
+    pasta_proc.mkdir(parents=True, exist_ok=True)
+    caminho_csv = pasta_proc / "base_custos_normalizada.csv"
+    caminho_json = pasta_proc / "base_custos_normalizada.json"
 
     df_consolidado.to_csv(caminho_csv, index=False)
     with open(caminho_json, "w", encoding="utf-8") as f:

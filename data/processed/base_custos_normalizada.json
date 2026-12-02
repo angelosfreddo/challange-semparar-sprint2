@@ -23364,5 +23364,33 @@
     "km_percorrido": null,
     "origem_dado": "CSV_ORGAO_TRANSITO",
     "estabelecimento_oficina": "DETRAN-SP / DER / CET - Excesso de velocidade entre 20% e 50% acima"
+  },
+  {
+    "transacao_id": "PDF-6263EAB8",
+    "data": "2026-08-14",
+    "veiculo_id": "SP-V04",
+    "categoria_custo": "COMBUSTIVEL",
+    "subcategoria": "COMPROVANTE_PDF_COMBUSTIVEL",
+    "valor_reais": 310.8,
+    "quantidade": 52.5,
+    "unidade_medida": "LITROS",
+    "km_odometro": null,
+    "km_percorrido": 610.0,
+    "origem_dado": "PDF_COMPROVANTE_DIGITAL",
+    "estabelecimento_oficina": "POSTO IPIRANGA RODOVIA ANHANGUERA KM 38"
+  },
+  {
+    "transacao_id": "PDF-C385A05C",
+    "data": "2026-08-15",
+    "veiculo_id": "SP-V12",
+    "categoria_custo": "PEDAGIO",
+    "subcategoria": "COMPROVANTE_PDF_PEDAGIO",
+    "valor_reais": 36.6,
+    "quantidade": 3.0,
+    "unidade_medida": "EIXOS",
+    "km_odometro": null,
+    "km_percorrido": null,
+    "origem_dado": "PDF_COMPROVANTE_DIGITAL",
+    "estabelecimento_oficina": "CONCESSIONARIA AUTOBAN S.A."
   }
 ]

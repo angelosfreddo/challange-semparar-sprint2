@@ -70,7 +70,7 @@ A solução foi concebida de forma modular em quatro camadas encadeadas, sem dep
 - **Computational Thinking with Python:** Ingestão de arquivos heterogêneos (CSV, JSON, TXT posicional/pipe), unificação de grandezas monetárias e físicas e exportação no padrão ISO-8601;
 - **Cognitive Data Science:** Auditoria de integridade com detecção e tratamento de registros negativos, nulos, duplicados, chaves órfãs e inconsistências físicas de consumo;
 - **Statistical Computing:** Segmentação da frota em três grupos homogêneos, cálculo de benchmarks robustos (mediana, quartis Q1/Q3, IQR) e cálculo do Gap de Eficiência (R$/km e %);
-- **Machine Learning & Modelling:** Classificação supervisionada introdutória (Árvore de Decisão) e ensemble (Random Forest) confrontados com a heurística de regras de negócio, além do módulo **Ir Além** com Rede Neural Artificial MLP (`MLPClassifier`) e extrator de faturas OCR.
+- **Machine Learning & Modelling:** Classificação supervisionada (Árvore de Decisão, Regressão Logística, Random Forest) e Rede Neural MLP (`MLPClassifier`) avaliadas **sem vazamento de dados** (sem `gap_percentual_custo_km` como atributo) e com validação separada por veículo (`StratifiedGroupKFold`), confrontadas com as regras heurísticas (+5% e +20%), além de leitura real de comprovantes PDF integrada ao pipeline.
 
 ---
 
@@ -95,12 +95,13 @@ O módulo de borda simula um computador de bordo veicular responsável pelo moni
 
 ## 4. Ingestão Multiformato e Normalização de Custos
 
-O módulo [`src/ingestion/normalizador.py`](src/ingestion/normalizador.py) processa 1.669 transações originadas em diferentes sistemas da empresa:
+O módulo [`src/ingestion/normalizador.py`](src/ingestion/normalizador.py) processa **1.671 transações** originadas em cinco fontes distintas da empresa:
 
 1. **Combustível (`data/raw/custos_combustivel.csv`):** 560 abastecimentos com odômetro acumulado, litros, preço unitário e valor total;
 2. **Pedágio Sem Parar (`data/raw/custos_pedagio_semparar.json`):** 1.004 passagens de praça com identificação de praça, rodovia, concessionária, eixos e tarifa cobrada;
 3. **Manutenção (`data/raw/custos_manutencao.txt`):** 61 ordens de serviço em formato delimitado por pipes (`REG|ID|DATA|VEICULO|TIPO|VALOR|DESC|OFICINA`), separando reparos preventivos e corretivos;
-4. **Multas e Impostos (`data/raw/custos_multas_impostos.csv`):** 44 lançamentos de infrações de trânsito e parcelas de IPVA/licenciamento.
+4. **Multas e Impostos (`data/raw/custos_multas_impostos.csv`):** 44 lançamentos de infrações de trânsito e parcelas de IPVA/licenciamento;
+5. **Comprovantes Fiscais Reais em PDF (`data/raw/comprovantes/`):** 2 comprovantes reais em `.pdf` (`cupom_combustivel_sp_v04.pdf` e `ticket_pedagio_sp_v12.pdf`) lidos via `pdftotext` pelo extrator [`src/ingestion/extrator_faturas.py`](src/ingestion/extrator_faturas.py) e convertidos para o esquema unificado.
 
 **Resultado da Normalização:** Bases unificadas salvas em [`data/processed/base_custos_normalizada.csv`](data/processed/base_custos_normalizada.csv) e [`data/processed/base_custos_normalizada.json`](data/processed/base_custos_normalizada.json).
 
@@ -118,7 +119,7 @@ Em frotas reais, dados fragmentados contêm falhas operacionais que distorcem o 
 | **Duplicidades de Transação** | 2 | Faturamento duplo do mesmo evento de pedágio ou combustível | Deduplicação por ID de transação |
 | **Consumo Fisicamente Incoerente** | 1 | Registro absurdo de 98 km/l para caminhão pesado Scania | Imputação técnica pela mediana do ativo |
 
-A base transacional limpa totalizou **1.661 transações homologadas**, consolidando os **25 veículos** em [`data/processed/frota_consolidada_mes.csv`](data/processed/frota_consolidada_mes.csv).
+A base transacional limpa totalizou **1.663 transações homologadas** (incluindo os 2 comprovantes extraídos de PDFs reais), consolidando os **25 veículos** em [`data/processed/frota_consolidada_mes.csv`](data/processed/frota_consolidada_mes.csv).
 
 ---
 
@@ -134,14 +135,28 @@ Para não penalizar veículos de carga pesada que trafegam em rodovias, dividimo
 
 | Perfil de Frota | Veículos | Média (R$/km) | Mediana (Benchmark) | Desvio Padrão | Q1 (25%) | Q3 (75%) | Consumo Ref |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **LEVE_URBANO** | 10 | R$ 0.965 | **R$ 0.823 / km** | R$ 0.395 | R$ 0.730 | R$ 1.025 | 11.2 km/l |
-| **MEDIO_DISTRIBUICAO** | 8 | R$ 1.341 | **R$ 1.155 / km** | R$ 0.417 | R$ 1.080 | R$ 1.490 | 6.4 km/l |
-| **PESADO_RODOVIARIO** | 7 | R$ 2.992 | **R$ 2.749 / km** | R$ 0.446 | R$ 2.738 | R$ 2.810 | 2.5 km/l |
+| **LEVE_URBANO** | 10 | R$ 0.971 | **R$ 0.823 / km** | R$ 0.399 | R$ 0.724 | R$ 1.026 | 11.52 km/l |
+| **MEDIO_DISTRIBUICAO** | 8 | R$ 1.329 | **R$ 1.155 / km** | R$ 0.415 | R$ 1.124 | R$ 1.353 | 6.41 km/l |
+| **PESADO_RODOVIARIO** | 7 | R$ 2.892 | **R$ 2.749 / km** | R$ 0.420 | R$ 2.739 | R$ 2.810 | 2.46 km/l |
 
-### Ranking dos Maiores Gaps de Ineficiência ([`assets/diagramas/03_ranking_gaps_ineficiencia_frota.png`](assets/diagramas/03_ranking_gaps_ineficiencia_frota.png)):
-1. **`SP-V03` (Fiorino 1.4 EVO — Leve Urbano):** Custo de **R$ 2.029/km (+146.5% de gap)**. Causa: Desgaste mecânico acentuado em suspensão e motor por condução agressiva (24 alertas de giro excessivo no ESP32);
-2. **`SP-V14` (VW Delivery Express — Médio Distribuição):** Custo de **R$ 2.269/km (+96.5% de gap)**. Causa: Manutenções corretivas emergenciais no radiador e histórico de superaquecimento térmico registrado na telemetria;
-3. **`SP-V22` (Scania R450 6x2 — Pesado Rodoviário):** Custo de **R$ 3.826/km (+39.2% de gap)**. Causa: Trocas prematuras de freios decorrentes de 18 alertas de velocidade excessiva na telemetria.
+### Visão por Categoria de Custo (Onde Está a Perda Financeira):
+Calculamos também o benchmark (mediana em R$/km) por grupo e o **excesso acumulado acima da mediana** para cada categoria de despesa ([`data/processed/tabela_benchmarks_categorias.csv`](data/processed/tabela_benchmarks_categorias.csv)):
+
+| Posição | Categoria de Custo | Gasto Total na Frota | Excesso Acumulado (> Mediana) | Participação na Perda | Veículos Acima da Mediana |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | **Combustível** (`COMBUSTIVEL`) | R$ 722,326.72 | **R$ 47,047.11** | 50.9% | 12 / 25 |
+| 2 | **Manutenção** (`MANUTENCAO`) | R$ 79,468.80 | **R$ 36,370.19** | 39.3% | 12 / 25 |
+| 3 | **Multas e Impostos** (`MULTAS_IMPOSTOS`) | R$ 14,907.20 | **R$ 5,988.65** | 6.5% | 12 / 25 |
+| 4 | **Pedágio Sem Parar** (`PEDAGIO`) | R$ 27,974.20 | **R$ 3,023.50** | 3.3% | 12 / 25 |
+
+<p align="center">
+  <img src="assets/diagramas/06_gaps_por_categoria_custo.png" alt="Perdas por Categoria de Custo" width="90%">
+</p>
+
+### Ranking dos Maiores Gaps por Veículo ([`assets/diagramas/03_ranking_gaps_ineficiencia_frota.png`](assets/diagramas/03_ranking_gaps_ineficiencia_frota.png)):
+1. **`SP-V03` (Fiorino 1.4 EVO — Leve Urbano):** Custo de **R$ 2.029/km (+146.5% de gap | Excesso: R$ 7,403.63)**. Principal driver: `MANUTENCAO` (+R$ 4,774.30), somado a consumo de 8.18 km/l (-29.0% frente ao grupo) e 21 alertas no ESP32 (3.42/1.000 km);
+2. **`SP-V14` (VW Delivery Express — Médio Distribuição):** Custo de **R$ 2.269/km (+96.5% de gap | Excesso: R$ 17,868.56)**. Principal driver: `MANUTENCAO` (+R$ 12,995.61), acompanhado de consumo de 4.86 km/l (-24.2%) e 15 alertas no ESP32;
+3. **`SP-V22` (Scania R450 6x2 — Pesado Rodoviário):** Custo de **R$ 3.826/km (+39.2% de gap | Excesso: R$ 34,846.34)**. Principal driver: `COMBUSTIVEL` (+R$ 29,148.62), com consumo de 1.81 km/l (-26.4%) e 23 alertas de telemetria.
 
 <p align="center">
   <img src="assets/diagramas/03_ranking_gaps_ineficiencia_frota.png" alt="Ranking de Gaps de Ineficiência" width="85%">
@@ -151,42 +166,42 @@ Para não penalizar veículos de carga pesada que trafegam em rodovias, dividimo
 
 ## 7. Diagnóstico por Regras de Negócio e Machine Learning
 
-Implementamos o diagnóstico por duas vertentes complementares:
+Implementamos e confrontamos o diagnóstico heurístico com modelos avaliados **sem vazamento de dados**:
 
-### 7.1 Regras de Negócio Heurísticas
-- **EFICIENTE:** Custo real até +5.0% em relação ao benchmark do grupo (17 veículos);
-- **ATENÇÃO:** Desvio de custo entre +5.01% e +20.0% sobre o benchmark (1 veículo: `SP-V13`);
-- **INEFICIENTE:** Desvio superior a +20.0% frente ao benchmark (7 veículos).
+### 7.1 Regras de Negócio e Justificativa dos Cortes (+5% e +20%)
+- **EFICIENTE (até +5.0%):** 17 veículos. **Por que +5%?** Absorve oscilações normais de preço de combustível entre postos, rotas urbanas e pequenas variações de carga (o IQR do grupo pesado representa ~2,6% da mediana), evitando falsos alarmes operacionais;
+- **ATENÇÃO (+5.01% a +20.0%):** 1 veículo (`SP-V13`). Zona intermediária de monitoramento preventivo de manutenção e condução;
+- **INEFICIENTE (acima de +20.0%):** 7 veículos. **Por que +20%?** Supera o terceiro quartil (Q3) em todos os perfis da frota e caracteriza ruptura estrutural de TCO por corretivas recorrentes, perda severa de km/l ou multas.
 
-### 7.2 Modelos de Machine Learning Supervisionado ([`src/ml/classificador_eficiencia.py`](src/ml/classificador_eficiencia.py))
-Utilizando 80% treino e 20% teste estratificado sobre 300 ciclos operacionais históricos:
+### 7.2 Modelos Supervisionados Sem Vazamento e Separados por Veículo ([`src/ml/classificador_eficiencia.py`](src/ml/classificador_eficiencia.py))
+Quando `gap_percentual_custo_km` entrava como atributo (Experimento A), os modelos em árvore apenas reproduziam a regra (`100.0%`). No **Experimento B (Principal)**, removemos `gap_percentual_custo_km` das features — mantendo apenas variáveis físicas/operacionais e composição de custos — e separamos treino e teste por `veiculo_id` via `StratifiedGroupKFold(5)` sobre os 300 ciclos:
 
-| Algoritmo | Paradigma Matemático | Acurácia no Teste | Acertos / Erros |
-| :--- | :--- | :---: | :---: |
-| **Árvore de Decisão** | Particionamento Recursivo (Modelo Introdutório) | **100.0%** | 60 / 0 |
-| **Random Forest** | Ensemble (Bagging de Árvores) | **100.0%** | 60 / 0 |
-| **Rede Neural MLP (Ir Além)** | Multi-Layer Perceptron (Dense 16 -> Dense 8) | **100.0%** | 60 / 0 |
-| **Regressão Logística** | Linear Probabilístico (Multinomial) | **95.0%** | 57 / 3 |
+| Algoritmo | Exp. A (Com Vazamento) | Exp. B: Acc CV (Por Veículo) | F1-Ponderado | F1-Macro | Concordância Frota (OOF) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Ir Além: Rede Neural Artificial MLP** | 100.0% | **85.7% +/- 16.2%** | 0.8346 | 0.5639 | **88.0%** (22/25) |
+| **Random Forest** | 100.0% | **85.0% +/- 11.6%** | 0.8288 | 0.5595 | 80.0% (20/25) |
+| **Regressão Logística** | 96.7% | **82.0% +/- 14.3%** | 0.8039 | 0.5345 | 80.0% (20/25) |
+| **Árvore de Decisão (Introdutório)** | 100.0% | **65.0% +/- 3.0%** | 0.6045 | 0.3519 | 64.0% (16/25) |
 
 <p align="center">
-  <img src="assets/diagramas/04_matriz_confusao_classificador_ml.png" alt="Matriz de Confusão do Modelo" width="60%">
+  <img src="assets/diagramas/04_matriz_confusao_classificador_ml.png" alt="Matriz de Confusão Out-of-Fold do Modelo" width="62%">
 </p>
 
-**Concordância nos 25 Veículos da Frota:** **100% de concordância** entre a Árvore de Decisão e as regras de negócio, atestando a robustez e interpretabilidade do modelo para a apresentação ao frotista.
+**Casos Concretos de Divergência entre Regras e ML (OOF — 88.0% de concordância na MLP):**
+As divergências detalhadas em [`docs/diagnostico_regras_vs_ml.md`](docs/diagnostico_regras_vs_ml.md) ocorrem em 3 veículos reais:
+1. **`SP-V06` (+24.9%) e `SP-V05` (+23.7%):** Classificados como `INEFICIENTE` pela regra financeira, mas preditos como `EFICIENTE` pelo modelo operacional porque mantiveram `km/l` próximo à mediana do grupo (`11.40` e `11.90 km/l` vs. `11.52 km/l`), concentrando sua perda em manutenção corretiva (`46.0%` e `39.7%`);
+2. **`SP-V13` (+11.2%):** Único veículo real da classe `ATENCAO`; com validação separada por `veiculo_id`, não há outro exemplo de `ATENCAO` no treino quando `SP-V13` está no teste.
 
 ---
 
-## 8. Requisitos "Ir Além": Rede Neural MLP e OCR de Faturas
+## 8. Requisitos "Ir Além": Análise Crítica da MLP e Leitura Real de PDFs
 
-Para concorrer à nota máxima e ao pódio da premiação FIAP:
+1. **Rede Neural Artificial MLP (`MLPClassifier`) — O que ganha e o que perde com poucos dados:**
+   - **Ganhos:** Combinações não lineares suaves (ReLU, camadas `16 -> 8`, regularização `alpha=0.05`) entre consumo relativo e mix de despesas superaram levemente os modelos tradicionais na média de CV (`85.7%` vs. `85.0%` do Random Forest e `65.0%` da Árvore);
+   - **Perdas com poucos dados (25 ativos independentes):** Maior variância entre folds (`+/- 16.2%` vs. `+/- 11.6%` no Random Forest), menor explicabilidade que a Árvore de Decisão e dependência de `StandardScaler`. Em bases pequenas, `Random Forest` oferece melhor equilíbrio entre estabilidade e auditabilidade; a MLP ganha tração conforme o histórico cresce em número de veículos reais.
 
-1. **Rede Neural Artificial MLP (`MLPClassifier`):**
-   - Arquitetura neural profunda com 2 camadas ocultas (16 e 8 neurônios), função de ativação ReLU e otimizador Adam;
-   - Treinada com variáveis padronizadas (`StandardScaler`) e serializada em [`src/ml/modelo_rede_neural_mlp.joblib`](src/ml/modelo_rede_neural_mlp.joblib);
-   - Atingiu **100% de acurácia** no conjunto de teste.
-
-2. **Módulo OCR e Parsing de Comprovantes Fiscais ([`src/ingestion/extrator_faturas.py`](src/ingestion/extrator_faturas.py)):**
-   - Extrai automaticamente valores monetários, placas de veículos, datas e litragens a partir de cupons fiscais e tickets digitalizados de pedágio, integrando os dados ao mesmo padrão de normalização da frota.
+2. **Extrator Real de Comprovantes em PDF Integrado ao Pipeline ([`src/ingestion/extrator_faturas.py`](src/ingestion/extrator_faturas.py)):**
+   - Lê arquivos `.pdf` reais em `data/raw/comprovantes/` via `pdftotext` (com fallback `pypdf`/`pdfplumber` e suporte OCR opcional em imagens via `pytesseract`), extraindo placa/tag, data ISO-8601, litragem, km percorrido, estabelecimento e valor total com ID determinístico (`SHA-256`) e injetando os registros diretamente na base padronizada (`normalizador.py`).
 
 ---
 
@@ -196,25 +211,28 @@ Para concorrer à nota máxima e ao pódio da premiação FIAP:
 fase4/challenge-sprint2/
 ├── assets/
 │   ├── logo-fiap.png                               # Logotipo oficial da instituição
-│   └── diagramas/                                  # 5 gráficos e diagramas de alta resolução
+│   └── diagramas/                                  # 6 gráficos e diagramas de alta resolução
 │       ├── 01_boxplot_custo_km_por_perfil_frota.png
 │       ├── 02_matriz_correlacao_custos_e_operacao.png
 │       ├── 03_ranking_gaps_ineficiencia_frota.png
 │       ├── 04_matriz_confusao_classificador_ml.png
-│       └── 05_arquitetura_solucao_sprint2.png
+│       ├── 05_arquitetura_solucao_sprint2.png
+│       └── 06_gaps_por_categoria_custo.png
 ├── data/
-│   ├── raw/                                        # Fontes brutas com inconsistências intencionais
+│   ├── raw/                                        # Fontes brutas + comprovantes PDF reais
 │   │   ├── cadastro_frota.csv
 │   │   ├── custos_combustivel.csv
 │   │   ├── custos_pedagio_semparar.json
 │   │   ├── custos_manutencao.txt
-│   │   └── custos_multas_impostos.csv
+│   │   ├── custos_multas_impostos.csv
+│   │   └── comprovantes/                           # Cupons fiscais e recibos reais em .pdf
 │   ├── processed/                                  # Bases normalizadas, auditadas e com benchmark
 │   │   ├── base_custos_normalizada.csv
 │   │   ├── base_custos_normalizada.json
 │   │   ├── base_custos_auditada.csv
 │   │   ├── frota_consolidada_mes.csv
 │   │   ├── tabela_benchmarks_grupos.csv
+│   │   ├── tabela_benchmarks_categorias.csv
 │   │   └── frota_com_benchmark_e_ml.csv
 │   ├── telemetria/                                 # Leituras exportadas do microcontrolador ESP32
 │   │   └── telemetria_esp32_amostra.csv
@@ -242,9 +260,10 @@ fase4/challenge-sprint2/
 │   ├── benchmark/
 │   │   └── calculador_benchmark.py                 # Cálculo de medianas, quartis e gaps
 │   ├── ml/
-│   │   ├── classificador_eficiencia.py             # Pipeline de ML, árvore de decisão e rede neural
-│   │   ├── modelo_arvore_decisao.joblib            # Modelo campeão serializado
-│   │   ├── modelo_rede_neural_mlp.joblib           # Rede neural serializada
+│   │   ├── classificador_eficiencia.py             # Pipeline de ML (Exp. A vs B, OOF por veículo e MLP)
+│   │   ├── modelo_arvore_decisao.joblib            # Árvore de Decisão serializada
+│   │   ├── modelo_random_forest.joblib             # Random Forest serializado
+│   │   ├── modelo_rede_neural_mlp.joblib           # Rede neural MLP serializada
 │   │   └── scaler_sprint2.joblib                   # Scaler treinado sem vazamento de dados
 │   ├── analytics/
 │   │   └── gerar_graficos_sprint2.py               # Geração dos 5 gráficos em alta resolução
@@ -260,14 +279,20 @@ fase4/challenge-sprint2/
 
 ### 10.1 Pré-requisitos
 - Python 3.10 ou superior;
-- Ambiente virtual configurado com as bibliotecas: `pandas`, `numpy`, `scikit-learn`, `matplotlib`, `seaborn`, `joblib`.
+- Bibliotecas Python: `pandas`, `numpy`, `scikit-learn`, `matplotlib`, `seaborn`, `joblib`;
+- Ferramenta `pdftotext` (pacote `poppler-utils` no Linux) ou `pypdf`/`pdfplumber` para leitura dos comprovantes PDF em `data/raw/comprovantes/`.
 
 ### 10.2 Execução Rápida em 1 Comando (Modo Automatizado)
-Para reproduzir toda a esteira de ponta a ponta (ingestão, auditoria, cálculo de benchmark, treinamento de IA e geração de gráficos):
+Todos os scripts utilizam caminhos relativos ao repositório. Para clonar e reproduzir toda a esteira de ponta a ponta (leitura de PDFs, ingestão, auditoria, cálculo de benchmark por grupo e categoria, treinamento de IA sem vazamento e geração dos 6 gráficos):
 
 ```bash
-cd /home/angelo/FIAP/fase4/challenge-sprint2
-source /home/angelo/FIAP/.venv/bin/activate
+git clone https://github.com/angelosfreddo/challange-semparar-sprint2.git
+cd challange-semparar-sprint2
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pandas numpy scikit-learn matplotlib seaborn joblib
+
 python src/app.py --auto
 ```
 
